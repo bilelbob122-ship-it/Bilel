@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق النمذجة ثلاثية الأبعاد</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: #1a1a1a;
+            color: white;
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #toolbar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(40, 40, 40, 0.9);
+            padding: 15px;
+            border-radius: 10px;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .tool-group {
+            margin-bottom: 15px;
+        }
+
+        .tool-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .tool-group h3 {
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #4fc3f7;
+        }
+
+        button {
+            display: block;
+            width: 100%;
+            padding: 8px 12px;
+            margin: 4px 0;
+            background: #2d2d2d;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 13px;
+        }
+
+        button:hover {
+            background: #4fc3f7;
+            color: #1a1a1a;
+            transform: translateY(-1px);
+        }
+
+        button.active {
+            background: #4fc3f7;
+            color: #1a1a1a;
+        }
+
+        #info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(40, 40, 40, 0.9);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            max-width: 300px;
+        }
+
+        #properties {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(40, 40, 40, 0.9);
+            padding: 15px;
+            border-radius: 10px;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            min-width: 200px;
+        }
+
+        .property-row {
+            margin: 8px 0;
+        }
+
+        .property-row label {
+            display: block;
+            font-size: 12px;
+            margin-bottom: 4px;
+            color: #aaa;
+        }
+
+        .property-row input, .property-row select {
+            width: 100%;
+            padding: 6px;
+            background: #2d2d2d;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        h1 {
+            font-size: 18px;
+            margin-bottom: 10px;
+            color: #4fc3f7;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="toolbar">
+        <h1>أدوات النمذجة</h1>
+        
+        <div class="tool-group">
+            <h3>إضافة أشكال</h3>
+            <button onclick="addCube()">📦 مكعب</button>
+            <button onclick="addSphere()">⚽ كرة</button>
+            <button onclick="addCylinder()">🛢️ أسطوانة</button>
+            <button onclick="addCone()">🔺 مخروط</button>
+            <button onclick="addTorus()">🍩 حلقة</button>
+        </div>
+
+        <div class="tool-group">
+            <h3>أدوات التعديل</h3>
+            <button onclick="setMode('select')" id="selectBtn" class="active">✋ تحديد</button>
+            <button onclick="setMode('translate')" id="translateBtn">↔️ تحريك</button>
+            <button onclick="setMode('rotate')" id="rotateBtn">🔄 تدوير</button>
+            <button onclick="setMode('scale')" id="scaleBtn">📐 تكبير/تصغير</button>
+        </div>
+
+        <div class="tool-group">
+            <h3>إجراءات</h3>
+            <button onclick="deleteSelected()">🗑️ حذف المحدد</button>
+            <button onclick="clearScene()">🧹 مسح المشهد</button>
+            <button onclick="exportScene()">💾 تصدير JSON</button>
+        </div>
+    </div>
+
+    <div id="properties">
+        <h1>خصائص الكائن</h1>
+        <div id="propertiesContent">
+            <p style="color: #aaa; font-size: 12px;">لم يتم تحديد أي كائن</p>
+        </div>
+    </div>
+
+    <div id="info">
+        <h3>تعليمات الاستخدام:</h3>
+        <ul style="margin-right: 20px; margin-top: 8px; line-height: 1.6;">
+            <li>انقر على الأشكال لتحديدها</li>
+            <li>استخدم أدوات التحريك والتدوير والتكبير</li>
+            <li>انقر بزر الماوس الأيمن وسحب للتدوير حول المشهد</li>
+            <li>العجلة للتقريب/التبعيد</li>
+            <li>Shift + انقر لتحديد متعدد</li>
+        </ul>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+        // إعداد المشهد
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a1a);
+
+        // الكاميرا
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(5, 5, 5);
+
+        // الريندر
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        // الإضاءة
+        const ambientLight = new THREE.AmbientLight(0x404040, 1);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(5, 10, 5);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+
+        const pointLight = new THREE.PointLight(0x4fc3f7, 0.5);
+        pointLight.position.set(-5, 5, -5);
+        scene.add(pointLight);
+
+        // الأرضية (شبكة)
+        const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x222222);
+        scene.add(gridHelper);
+
+        // محور الإحداثيات
+        const axesHelper = new THREE.AxesHelper(3);
+        scene.add(axesHelper);
+
+        // عناصر التحكم
+        const orbitControls = new OrbitControls(camera, renderer.domElement);
+        orbitControls.enableDamping = true;
+        orbitControls.dampingFactor = 0.05;
+
+        const transformControls = new TransformControls(camera, renderer.domElement);
+        transformControls.addEventListener('dragging-changed', function (event) {
+            orbitControls.enabled = !event.value;
+        });
+        scene.add(transformControls);
+
+        // مصفوفة لتخزين الكائنات القابلة للتحديد
+        const objects = [];
+        let selectedObject = null;
+
+        // Raycaster للتحديد
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        // دالة إضافة مكعب
+        window.addCube = function() {
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: Math.random() * 0xffffff,
+                roughness: 0.3,
+                metalness: 0.1
+            });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.position.y = 0.5;
+            cube.castShadow = true;
+            cube.receiveShadow = true;
+            cube.name = 'مكعب_' + objects.length;
+            scene.add(cube);
+            objects.push(cube);
+            selectObject(cube);
+        };
+
+        // دالة إضافة كرة
+        window.addSphere = function() {
+            const geometry = new THREE.SphereGeometry(0.5, 32, 32);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: Math.random() * 0xffffff,
+                roughness: 0.2,
+                metalness: 0.3
+            });
+            const sphere = new THREE.Mesh(geometry, material);
+            sphere.position.y = 0.5;
+            sphere.castShadow = true;
+            sphere.receiveShadow = true;
+            sphere.name = 'كرة_' + objects.length;
+            scene.add(sphere);
+            objects.push(sphere);
+            selectObject(sphere);
+        };
+
+        // دالة إضافة أسطوانة
+        window.addCylinder = function() {
+            const geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: Math.random() * 0xffffff,
+                roughness: 0.3,
+                metalness: 0.1
+            });
+            const cylinder = new THREE.Mesh(geometry, material);
+            cylinder.position.y = 0.5;
+            cylinder.castShadow = true;
+            cylinder.receiveShadow = true;
+            cylinder.name = 'أسطوانة_' + objects.length;
+            scene.add(cylinder);
+            objects.push(cylinder);
+            selectObject(cylinder);
+        };
+
+        // دالة إضافة مخروط
+        window.addCone = function() {
+            const geometry = new THREE.ConeGeometry(0.5, 1, 32);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: Math.random() * 0xffffff,
+                roughness: 0.3,
+                metalness: 0.1
+            });
+            const cone = new THREE.Mesh(geometry, material);
+            cone.position.y = 0.5;
+            cone.castShadow = true;
+            cone.receiveShadow = true;
+            cone.name = 'مخروط_' + objects.length;
+            scene.add(cone);
+            objects.push(cone);
+            selectObject(cone);
+        };
+
+        // دالة إضافة حلقة
+        window.addTorus = function() {
+            const geometry = new THREE.TorusGeometry(0.5, 0.2, 16, 32);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: Math.random() * 0xffffff,
+                roughness: 0.3,
+                metalness: 0.2
+            });
+            const torus = new THREE.Mesh(geometry, material);
+            torus.position.y = 0.5;
+            torus.castShadow = true;
+            torus.receiveShadow = true;
+            torus.name = 'حلقة_' + objects.length;
+            scene.add(torus);
+            objects.push(torus);
+            selectObject(torus);
+        };
+
+        // دالة تحديد كائن
+        function selectObject(object) {
+            if (selectedObject && selectedObject !== object) {
+                transformControls.detach();
+            }
+            
+            selectedObject = object;
+            transformControls.attach(object);
+            updatePropertiesPanel();
+        }
+
+        // دالة تحديث لوحة الخصائص
+        window.updatePropertiesPanel = function() {
+            const propertiesContent = document.getElementById('propertiesContent');
+            
+            if (!selectedObject) {
+                propertiesContent.innerHTML = '<p style="color: #aaa; font-size: 12px;">لم يتم تحديد أي كائن</p>';
+                return;
+            }
+
+            propertiesContent.innerHTML = `
+                <div class="property-row">
+                    <label>الاسم:</label>
+                    <input type="text" value="${selectedObject.name}" onchange="updateObjectName(this.value)">
+                </div>
+                <div class="property-row">
+                    <label>الموضع X:</label>
+                    <input type="number" step="0.1" value="${selectedObject.position.x.toFixed(2)}" onchange="updateObjectPosition('x', this.value)">
+                </div>
+                <div class="property-row">
+                    <label>الموضع Y:</label>
+                    <input type="number" step="0.1" value="${selectedObject.position.y.toFixed(2)}" onchange="updateObjectPosition('y', this.value)">
+                </div>
+                <div class="property-row">
+                    <label>الموضع Z:</label>
+                    <input type="number" step="0.1" value="${selectedObject.position.z.toFixed(2)}" onchange="updateObjectPosition('z', this.value)">
+                </div>
+                <div class="property-row">
+                    <label>اللون:</label>
+                    <input type="color" value="#${selectedObject.material.color.getHexString()}" onchange="updateObjectColor(this.value)">
+                </div>
+                <div class="property-row">
+                    <label>الشفافية:</label>
+                    <input type="range" min="0" max="1" step="0.1" value="${selectedObject.material.opacity}" onchange="updateObjectOpacity(this.value)">
+                </div>
+            `;
+        };
+
+        // دوال تحديث الخصائص
+        window.updateObjectName = function(name) {
+            if (selectedObject) {
+                selectedObject.name = name;
+            }
+        };
+
+        window.updateObjectPosition = function(axis, value) {
+            if (selectedObject) {
+                selectedObject.position[axis] = parseFloat(value);
+            }
+        };
+
+        window.updateObjectColor = function(color) {
+            if (selectedObject) {
+                selectedObject.material.color.set(color);
+            }
+        };
+
+        window.updateObjectOpacity = function(value) {
+            if (selectedObject) {
+                selectedObject.material.opacity = parseFloat(value);
+                selectedObject.material.transparent = parseFloat(value) < 1;
+            }
+        };
+
+        // دالة تعيين وضع التحويل
+        window.setMode = function(mode) {
+            // تحديث الأزرار النشطة
+            document.querySelectorAll('.tool-group button').forEach(btn => btn.classList.remove('active'));
+            
+            switch(mode) {
+                case 'select':
+                    transformControls.detach();
+                    document.getElementById('selectBtn').classList.add('active');
+                    break;
+                case 'translate':
+                    transformControls.setMode('translate');
+                    transformControls.attach(selectedObject);
+                    document.getElementById('translateBtn').classList.add('active');
+                    break;
+                case 'rotate':
+                    transformControls.setMode('rotate');
+                    transformControls.attach(selectedObject);
+                    document.getElementById('rotateBtn').classList.add('active');
+                    break;
+                case 'scale':
+                    transformControls.setMode('scale');
+                    transformControls.attach(selectedObject);
+                    document.getElementById('scaleBtn').classList.add('active');
+                    break;
+            }
+        };
+
+        // دالة حذف الكائن المحدد
+        window.deleteSelected = function() {
+            if (selectedObject) {
+                transformControls.detach();
+                scene.remove(selectedObject);
+                const index = objects.indexOf(selectedObject);
+                if (index > -1) {
+                    objects.splice(index, 1);
+                }
+                selectedObject = null;
+                updatePropertiesPanel();
+            }
+        };
+
+        // دالة مسح المشهد
+        window.clearScene = function() {
+            objects.forEach(obj => {
+                scene.remove(obj);
+                obj.geometry.dispose();
+                obj.material.dispose();
+            });
+            objects.length = 0;
+            transformControls.detach();
+            selectedObject = null;
+            updatePropertiesPanel();
+        };
+
+        // دالة تصدير المشهد
+        window.exportScene = function() {
+            const exportData = objects.map(obj => ({
+                name: obj.name,
+                type: obj.geometry.type,
+                position: {
+                    x: obj.position.x,
+                    y: obj.position.y,
+                    z: obj.position.z
+                },
+                rotation: {
+                    x: obj.rotation.x,
+                    y: obj.rotation.y,
+                    z: obj.rotation.z
+                },
+                scale: {
+                    x: obj.scale.x,
+                    y: obj.scale.y,
+                    z: obj.scale.z
+                },
+                color: '#' + obj.material.color.getHexString()
+            }));
+
+            const dataStr = JSON.stringify(exportData, null, 2);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            const url = URL.createObjectURL(dataBlob);
+            
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'scene_export.json';
+            link.click();
+            
+            URL.revokeObjectURL(url);
+        };
+
+        // معالجة النقر للتحديد
+        function onMouseClick(event) {
+            // تجاهل النقرات على واجهة المستخدم
+            if (event.target.closest('#toolbar') || event.target.closest('#properties') || event.target.closest('#info')) {
+                return;
+            }
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(objects);
+
+            if (intersects.length > 0) {
+                const clickedObject = intersects[0].object;
+                
+                if (event.shiftKey && selectedObject) {
+                    // تحديد متعدد (يمكن تطويره لاحقاً)
+                    selectObject(clickedObject);
+                } else {
+                    selectObject(clickedObject);
+                }
+            } else {
+                // إلغاء التحديد عند النقر في الفراغ
+                transformControls.detach();
+                selectedObject = null;
+                updatePropertiesPanel();
+            }
+        }
+
+        // معالجة تغيير حجم النافذة
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // مستمعي الأحداث
+        window.addEventListener('click', onMouseClick);
+        window.addEventListener('resize', onWindowResize);
+
+        // حلقة التحريك
+        function animate() {
+            requestAnimationFrame(animate);
+            orbitControls.update();
+            renderer.render(scene, camera);
+        }
+
+        // بدء التطبيق
+        animate();
+
+        // إضافة مكعب افتراضي
+        addCube();
+    </script>
+</body>
+</html>
